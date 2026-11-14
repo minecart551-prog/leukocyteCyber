@@ -177,30 +177,41 @@ public final class BuildModeManager {
 
     private static boolean exitBuildModeByUUID(MinecraftServer server, UUID uuid) {
         var builder = activeBuilders.remove(uuid);
-        if (builder == null) return false;
-
-        removeBuilder(server, uuid);
+        if (builder != null) {
+            removeBuilder(server, uuid);
+        }
 
         var player = server.getPlayerManager().getPlayer(uuid);
-        if (player != null) {
-            player.getInventory().clear();
-            var cosmeticsCleared = ArmourersWorkshopIntegration.clearCosmetics(player);
-            player.changeGameMode(builder.savedGameMode());
-            xyz.nucleoid.leukocyte.network.ServerBuildPacketHandler.sendBuildModeStatus(player, false);
+        if (player == null) return builder != null;
 
-            var returnWorld = server.getWorld(builder.returnWorld());
-            if (returnWorld != null) {
-                player.teleport(returnWorld,
-                    builder.returnPos().getX() + 0.5,
-                    builder.returnPos().getY(),
-                    builder.returnPos().getZ() + 0.5,
-                    player.getYaw(), player.getPitch());
-            }
+        // Always force survival, even when no builder is registered. A player who rejoins
+        // while their build session is not being restored (Mojang verification
+        // UNKNOWN/CRACKED, or an admin who was creative beforehand) inherits creative from
+        // playerdata, and /exit would otherwise be a silent no-op leaving them stuck there.
+        // Deliberately unconditional: /exit is the escape hatch.
+        player.changeGameMode(GameMode.SURVIVAL);
 
-            player.sendMessage(Text.literal("§aBuild mode disabled. Inventory cleared."), false);
-            if (cosmeticsCleared) {
-                player.sendMessage(Text.literal("§7Armourer's Workshop cosmetics removed."), false);
-            }
+        if (builder == null) {
+            player.sendMessage(Text.literal("§aYou are now in survival."), false);
+            return false;
+        }
+
+        player.getInventory().clear();
+        var cosmeticsCleared = ArmourersWorkshopIntegration.clearCosmetics(player);
+        xyz.nucleoid.leukocyte.network.ServerBuildPacketHandler.sendBuildModeStatus(player, false);
+
+        var returnWorld = server.getWorld(builder.returnWorld());
+        if (returnWorld != null) {
+            player.teleport(returnWorld,
+                builder.returnPos().getX() + 0.5,
+                builder.returnPos().getY(),
+                builder.returnPos().getZ() + 0.5,
+                player.getYaw(), player.getPitch());
+        }
+
+        player.sendMessage(Text.literal("§aBuild mode disabled. Inventory cleared."), false);
+        if (cosmeticsCleared) {
+            player.sendMessage(Text.literal("§7Armourer's Workshop cosmetics removed."), false);
         }
 
         return true;
