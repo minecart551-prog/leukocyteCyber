@@ -16,7 +16,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import xyz.nucleoid.leukocyte.build.BuildModeManager;
-import xyz.nucleoid.leukocyte.build.LeukocyteBuild;
 
 @Mixin(ServerPlayNetworkHandler.class)
 public class ServerPlayNetworkHandlerMixin {
@@ -59,15 +58,12 @@ public class ServerPlayNetworkHandlerMixin {
 
         if (stack.isEmpty()) return;
 
-        var server = this.player.getServer();
-        if (server == null) return;
-        var build = LeukocyteBuild.get(server.getOverworld());
-        var blocked = build.getGlobalBlockedItems();
         String itemId = Registries.ITEM.getId(stack.getItem()).toString();
+        String restriction = BuildModeManager.getItemRestrictionReason(this.player, stack);
 
-        if (blocked.contains(itemId)) {
+        if (restriction != null) {
             this.player.sendMessage(
-                net.minecraft.text.Text.literal("§c'" + itemId + "' is blocked in build mode!"), true);
+                net.minecraft.text.Text.literal("§c'" + itemId + "' is " + restriction + "!"), true);
             ci.cancel();
             leukocyte$clearSlot(slot);
             leukocyte$resyncCursor();
@@ -111,20 +107,30 @@ public class ServerPlayNetworkHandlerMixin {
             return;
         }
 
-        var server = this.player.getServer();
-        if (server == null) return;
-        var build = LeukocyteBuild.get(server.getOverworld());
-        var blocked = build.getGlobalBlockedItems();
-        if (blocked.isEmpty()) return;
-
         if (slotId < 0) return;
+
+        // A restricted item already sitting on the cursor (for example when limited mode was
+        // switched on while an inventory screen was open) must not be placed into a slot.
+        var cursorStack = handler.getCursorStack();
+        if (!cursorStack.isEmpty()) {
+            String cursorItemId = Registries.ITEM.getId(cursorStack.getItem()).toString();
+            String cursorRestriction = BuildModeManager.getItemRestrictionReason(this.player, cursorStack);
+            if (cursorRestriction != null) {
+                this.player.sendMessage(
+                    net.minecraft.text.Text.literal("§c'" + cursorItemId + "' is " + cursorRestriction + "!"), true);
+                ci.cancel();
+                leukocyte$resyncCursor();
+                return;
+            }
+        }
 
         var slot = handler.getSlot(slotId);
         if (slot != null && slot.hasStack()) {
             String itemId = Registries.ITEM.getId(slot.getStack().getItem()).toString();
-            if (blocked.contains(itemId)) {
+            String restriction = BuildModeManager.getItemRestrictionReason(this.player, slot.getStack());
+            if (restriction != null) {
                 this.player.sendMessage(
-                    net.minecraft.text.Text.literal("§c'" + itemId + "' is blocked in build mode!"), true);
+                    net.minecraft.text.Text.literal("§c'" + itemId + "' is " + restriction + "!"), true);
                 ci.cancel();
                 slot.setStack(ItemStack.EMPTY);
                 leukocyte$resyncCursor();

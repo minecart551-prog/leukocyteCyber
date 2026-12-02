@@ -25,6 +25,7 @@ import xyz.nucleoid.leukocyte.build.BuildModeManager;
 import xyz.nucleoid.leukocyte.build.BuildArea;
 import xyz.nucleoid.leukocyte.build.LeukocyteBuild;
 import xyz.nucleoid.leukocyte.command.BuildCommand;
+import xyz.nucleoid.leukocyte.command.CheckCommand;
 import xyz.nucleoid.leukocyte.command.ProtectCommand;
 import xyz.nucleoid.leukocyte.command.ShapeCommand;
 import xyz.nucleoid.leukocyte.item.ToolItems;
@@ -61,6 +62,7 @@ public final class LeukocyteInitializer implements ModInitializer {
             ProtectCommand.register(dispatcher);
             ShapeCommand.register(dispatcher);
             BuildCommand.register(dispatcher);
+            CheckCommand.register(dispatcher);
         });
 
         ServerPacketHandler.register();
@@ -93,17 +95,21 @@ public final class LeukocyteInitializer implements ModInitializer {
                 player.sendMessage(Text.literal("§cYou can only build inside the build area!"), true);
                 return false;
             }
-            // A block whose item is on the build-mode blocked list can't be broken there either.
-            // The list already keeps the item out of the inventory, so leaving the placed block
-            // breakable would be a way straight around it. BEFORE is the single choke point for
-            // every break path (creative START_DESTROY_BLOCK and survival STOP both reach
-            // tryBreakBlock), so this one check covers them all.
+            // A block whose item is blocked (or not allowed in a limited area) can't be broken
+            // there either. The lists already keep the item out of the inventory, so leaving the
+            // placed block breakable would be a way straight around them. BEFORE is the single
+            // choke point for every break path (creative START_DESTROY_BLOCK and survival STOP
+            // both reach tryBreakBlock), so this one check covers them all.
             if (BuildModeManager.isInBuildMode(player.getUuid())) {
-                String blockedId = blockedBuildBlockId(state);
-                if (blockedId != null) {
-                    player.sendMessage(
-                        Text.literal("§c'" + blockedId + "' is blocked in build mode!"), true);
-                    return false;
+                var item = Item.fromBlock(state.getBlock());
+                if (item != Items.AIR) {
+                    String itemId = Registries.ITEM.getId(item).toString();
+                    String restriction = BuildModeManager.getItemRestrictionReason(player, itemId);
+                    if (restriction != null) {
+                        player.sendMessage(
+                            Text.literal("§c'" + itemId + "' is " + restriction + "!"), true);
+                        return false;
+                    }
                 }
             }
             if (!BuildModeManager.isInBuildMode(player.getUuid())
@@ -153,6 +159,14 @@ public final class LeukocyteInitializer implements ModInitializer {
             var heldItem = player.getStackInHand(hand);
 
             if (heldItem.getItem() instanceof net.minecraft.item.BlockItem) {
+                String itemId = Registries.ITEM.getId(heldItem.getItem()).toString();
+                String restriction = BuildModeManager.getItemRestrictionReason(player, itemId);
+                if (restriction != null) {
+                    player.sendMessage(
+                        Text.literal("§c'" + itemId + "' is " + restriction + "!"), true);
+                    return ActionResult.FAIL;
+                }
+
                 var placementPos = clickedPos.offset(hitResult.getSide());
                 if (!BuildModeManager.isBlockInBuildArea(player, placementPos)) {
                     player.sendMessage(Text.literal("§cYou can only build inside the build area!"), true);
@@ -244,24 +258,6 @@ public final class LeukocyteInitializer implements ModInitializer {
             }
         }
         return false;
-    }
-
-    // The block's item id when that item is on the build-mode blocked list, otherwise null.
-    // Goes through Item.fromBlock rather than matching ids as strings: the mapping is the real
-    // BlockItem registry, which matters because block and item ids are not always the same —
-    // AW's `skinnable` block carries the item `armourers_workshop:skin`, so string-matching
-    // would leave skinnable walls breakable. Blocks with no item form (Item.fromBlock yields
-    // AIR) can never be on an item list, so they stay breakable.
-    private static String blockedBuildBlockId(BlockState state) {
-        if (server == null) return null;
-        var blocked = LeukocyteBuild.get(server.getOverworld()).getGlobalBlockedItems();
-        if (blocked.isEmpty()) return null;
-
-        var item = Item.fromBlock(state.getBlock());
-        if (item == Items.AIR) return null;
-
-        String itemId = Registries.ITEM.getId(item).toString();
-        return blocked.contains(itemId) ? itemId : null;
     }
 
     private static boolean isGraveBlock(net.minecraft.world.WorldView world, net.minecraft.util.math.BlockPos pos) {

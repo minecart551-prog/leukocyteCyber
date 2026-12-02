@@ -56,6 +56,9 @@ public final class LeukocyteNetworking {
     public static final byte BUILD_ACTION_REMOVE_BLOCKED_PLAYER = 13;
     public static final byte BUILD_ACTION_ADD_CRACKED_WHITELIST_PLAYER = 14;
     public static final byte BUILD_ACTION_REMOVE_CRACKED_WHITELIST_PLAYER = 15;
+    public static final byte BUILD_ACTION_TOGGLE_LIMITED_MODE = 16;
+    public static final byte BUILD_ACTION_ADD_LIMITED_ITEM = 17;
+    public static final byte BUILD_ACTION_REMOVE_LIMITED_ITEM = 18;
 
     public static final byte BUILD_RESPONSE_DATA = 0;
     public static final byte BUILD_RESPONSE_RESULT = 1;

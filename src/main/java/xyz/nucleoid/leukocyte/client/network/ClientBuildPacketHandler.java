@@ -19,6 +19,7 @@ public final class ClientBuildPacketHandler {
     private static List<String> globalBlockedItems = new ArrayList<>();
     private static List<String> globalBlockedPlayers = new ArrayList<>();
     private static List<String> crackedWhitelist = new ArrayList<>();
+    private static List<String> limitedAllowedItems = new ArrayList<>();
     private static boolean inBuildMode = false;
 
     public static void register() {
@@ -75,8 +76,9 @@ public final class ClientBuildPacketHandler {
                 }
             }
             boolean wlEnabled = tag.getBoolean("whitelist_enabled");
+            boolean limitedMode = tag.getBoolean("limited_mode");
 
-            areas.add(new BuildAreaToolState.BuildAreaEntry(name, dimension, subBoxes, wl, wlEnabled));
+            areas.add(new BuildAreaToolState.BuildAreaEntry(name, dimension, subBoxes, wl, wlEnabled, limitedMode));
         }
 
         BuildAreaToolState.getInstance().setBuildAreas(areas);
@@ -98,6 +100,12 @@ public final class ClientBuildPacketHandler {
         crackedWhitelist.clear();
         for (int i = 0; i < crackedWlList.size(); i++) {
             crackedWhitelist.add(crackedWlList.getString(i));
+        }
+
+        var limitedList = data.getList("limited_allowed_items", NbtElement.STRING_TYPE);
+        limitedAllowedItems.clear();
+        for (int i = 0; i < limitedList.size(); i++) {
+            limitedAllowedItems.add(limitedList.getString(i));
         }
 
         xyz.nucleoid.leukocyte.client.render.ShapeRenderer.getInstance().markNeedsRebuild();
@@ -124,6 +132,10 @@ public final class ClientBuildPacketHandler {
 
     public static List<String> getCrackedWhitelist() {
         return crackedWhitelist;
+    }
+
+    public static List<String> getLimitedAllowedItems() {
+        return limitedAllowedItems;
     }
 
     public static boolean isInBuildMode() {
@@ -294,6 +306,33 @@ public final class ClientBuildPacketHandler {
         buf.writeByte(LeukocyteNetworking.BUILD_ACTION_REMOVE_CRACKED_WHITELIST_PLAYER);
         var data = new NbtCompound();
         data.putString("player", playerName);
+        buf.writeNbt(data);
+        ClientPlayNetworking.send(LeukocyteNetworking.BUILD_C2S_CHANNEL, buf);
+    }
+
+    public static void toggleLimitedMode(String areaName) {
+        var buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        buf.writeByte(LeukocyteNetworking.BUILD_ACTION_TOGGLE_LIMITED_MODE);
+        var data = new NbtCompound();
+        data.putString("name", areaName);
+        buf.writeNbt(data);
+        ClientPlayNetworking.send(LeukocyteNetworking.BUILD_C2S_CHANNEL, buf);
+    }
+
+    public static void addLimitedItem(String itemId) {
+        var buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        buf.writeByte(LeukocyteNetworking.BUILD_ACTION_ADD_LIMITED_ITEM);
+        var data = new NbtCompound();
+        data.putString("item", itemId);
+        buf.writeNbt(data);
+        ClientPlayNetworking.send(LeukocyteNetworking.BUILD_C2S_CHANNEL, buf);
+    }
+
+    public static void removeLimitedItem(String itemId) {
+        var buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        buf.writeByte(LeukocyteNetworking.BUILD_ACTION_REMOVE_LIMITED_ITEM);
+        var data = new NbtCompound();
+        data.putString("item", itemId);
         buf.writeNbt(data);
         ClientPlayNetworking.send(LeukocyteNetworking.BUILD_C2S_CHANNEL, buf);
     }

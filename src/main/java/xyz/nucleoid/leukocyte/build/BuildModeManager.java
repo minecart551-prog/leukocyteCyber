@@ -3,6 +3,7 @@ package xyz.nucleoid.leukocyte.build;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -12,6 +13,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.World;
 import xyz.nucleoid.leukocyte.integration.ArmourersWorkshopIntegration;
+import xyz.nucleoid.leukocyte.item.ToolItems;
 
 import java.util.*;
 
@@ -47,6 +49,7 @@ public final class BuildModeManager {
         var overworld = server.getOverworld();
         var build = LeukocyteBuild.get(overworld);
         var blocked = build.getGlobalBlockedItems();
+        var limitedAllowed = build.getLimitedAllowedItems();
 
         for (var entry : activeBuilders.entrySet()) {
             var player = server.getPlayerManager().getPlayer(entry.getKey());
@@ -54,14 +57,24 @@ public final class BuildModeManager {
 
             if (player == null) continue;
 
-            if (!blocked.isEmpty()) {
+            var liveArea = build.getArea(builder.buildArea().name());
+            boolean limited = liveArea != null
+                ? liveArea.limitedMode()
+                : builder.buildArea().limitedMode();
+            if (!blocked.isEmpty() || limited) {
                 var inventory = player.getInventory();
                 for (int i = 0; i < inventory.size(); i++) {
                     var stack = inventory.getStack(i);
                     if (!stack.isEmpty()) {
                         String itemId = net.minecraft.registry.Registries.ITEM.getId(stack.getItem()).toString();
-                        if (blocked.contains(itemId)) {
-                            inventory.setStack(i, net.minecraft.item.ItemStack.EMPTY);
+                        // The global blacklist always wins; in a limited area anything that is not
+                        // on the allowed list is cleared as well. Leukocyte's own tools (a stick
+                        // and a blaze rod) are always kept so the GUI stays usable, unless an
+                        // admin has explicitly blacklisted their base item.
+                        boolean tool = ToolItems.isAnyLeukocyteTool(stack);
+                        if (blocked.contains(itemId)
+                            || (!tool && limited && !limitedAllowed.contains(itemId))) {
+                            inventory.setStack(i, ItemStack.EMPTY);
                         }
                     }
                 }
@@ -166,6 +179,9 @@ public final class BuildModeManager {
 
         player.sendMessage(Text.literal("§aBuild mode enabled!"), false);
         player.sendMessage(Text.literal("§7Area: §f" + area.name()), false);
+        if (area.limitedMode()) {
+            player.sendMessage(Text.literal("§7Mode: §cLimited build mode"), false);
+        }
         player.sendMessage(Text.literal("§7Type §f/exit §7to leave."), false);
 
         return true;
@@ -272,6 +288,9 @@ public final class BuildModeManager {
 
         player.sendMessage(Text.literal("§aBuild mode restored!"), false);
         player.sendMessage(Text.literal("§7Area: §f" + builder.buildArea().name()), false);
+        if (builder.buildArea().limitedMode()) {
+            player.sendMessage(Text.literal("§7Mode: §cLimited build mode"), false);
+        }
         player.sendMessage(Text.literal("§7Type §f/exit §7to leave."), false);
     }
 
@@ -293,6 +312,48 @@ public final class BuildModeManager {
 
     public static ActiveBuilder getBuilder(UUID uuid) {
         return activeBuilders.get(uuid);
+    }
+
+    public static String getItemRestrictionReason(PlayerEntity player, String itemId) {
+        return getItemRestrictionReason(player, itemId, false);
+    }
+
+    // Stack-aware variant so the build and shape tools (vanilla stick/blaze rod) are not
+    // stripped by limited mode. An explicit blacklist entry for the base item still wins.
+    public static String getItemRestrictionReason(PlayerEntity player, ItemStack stack) {
+        if (stack.isEmpty()) return null;
+        String itemId = net.minecraft.registry.Registries.ITEM.getId(stack.getItem()).toString();
+        return getItemRestrictionReason(player, itemId, ToolItems.isAnyLeukocyteTool(stack));
+    }
+
+    // Returns null when the item is usable by this builder, otherwise a short reason that
+    // callers can turn into a player-facing message. The global block list is checked first so
+    // it always overrides the limited-mode allowed list.
+    private static String getItemRestrictionReason(PlayerEntity player, String itemId, boolean tool) {
+        var builder = activeBuilders.get(player.getUuid());
+        if (builder == null) return null;
+
+        var server = player.getServer();
+        if (server == null) return null;
+
+        var build = LeukocyteBuild.get(server.getOverworld());
+        if (build.getGlobalBlockedItems().contains(itemId)) {
+            return "blocked in build mode";
+        }
+
+        var liveArea = build.getArea(builder.buildArea().name());
+        boolean limited = liveArea != null
+            ? liveArea.limitedMode()
+            : builder.buildArea().limitedMode();
+        if (!tool && limited && !build.getLimitedAllowedItems().contains(itemId)) {
+            return "not allowed in limited build mode";
+        }
+
+        return null;
+    }
+
+    public static boolean isItemRestricted(PlayerEntity player, String itemId) {
+        return getItemRestrictionReason(player, itemId) != null;
     }
 
     public static Collection<ActiveBuilder> getActiveBuilders() {

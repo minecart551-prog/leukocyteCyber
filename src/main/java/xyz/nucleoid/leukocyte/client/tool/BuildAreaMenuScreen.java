@@ -76,6 +76,11 @@ public final class BuildAreaMenuScreen extends Screen {
                     }
                 ));
             }).dimensions(width / 2 - btnW - BTN_GAP / 2, btnY - 3 * (BTN_H + BTN_GAP), btnW, BTN_H).build());
+
+            addDrawableChild(ButtonWidget.builder(
+                Text.literal(area.limitedMode() ? "§aLimited: ON" : "§cLimited: OFF"), button -> {
+                    client.setScreen(new LimitedBuildScreen(area.name(), area.limitedMode()));
+                }).dimensions(width / 2 + BTN_GAP / 2, btnY - 3 * (BTN_H + BTN_GAP), btnW, BTN_H).build());
         } else {
             addDrawableChild(ButtonWidget.builder(Text.literal("Blocked Items"), button -> {
                 client.setScreen(new BlockedItemsScreen());

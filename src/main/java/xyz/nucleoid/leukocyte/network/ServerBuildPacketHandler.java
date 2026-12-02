@@ -51,6 +51,9 @@ public final class ServerBuildPacketHandler {
                     case LeukocyteNetworking.BUILD_ACTION_REMOVE_BLOCKED_PLAYER -> handleRemoveBlockedPlayer(player, build, data);
                     case LeukocyteNetworking.BUILD_ACTION_ADD_CRACKED_WHITELIST_PLAYER -> handleAddCrackedWhitelistedPlayer(player, build, data);
                     case LeukocyteNetworking.BUILD_ACTION_REMOVE_CRACKED_WHITELIST_PLAYER -> handleRemoveCrackedWhitelistedPlayer(player, build, data);
+                    case LeukocyteNetworking.BUILD_ACTION_TOGGLE_LIMITED_MODE -> handleToggleLimitedMode(player, build, data);
+                    case LeukocyteNetworking.BUILD_ACTION_ADD_LIMITED_ITEM -> handleAddLimitedItem(player, build, data);
+                    case LeukocyteNetworking.BUILD_ACTION_REMOVE_LIMITED_ITEM -> handleRemoveLimitedItem(player, build, data);
                 }
             });
         });
@@ -98,6 +101,7 @@ public final class ServerBuildPacketHandler {
             }
             tag.put("whitelist", whitelist);
             tag.putBoolean("whitelist_enabled", area.whitelistEnabled());
+            tag.putBoolean("limited_mode", area.limitedMode());
 
             list.add(tag);
         }
@@ -120,6 +124,12 @@ public final class ServerBuildPacketHandler {
             crackedWl.add(NbtString.of(name));
         }
         root.put("cracked_whitelist", crackedWl);
+
+        var limitedAllowed = new NbtList();
+        for (String item : build.getLimitedAllowedItems()) {
+            limitedAllowed.add(NbtString.of(item));
+        }
+        root.put("limited_allowed_items", limitedAllowed);
 
         buf.writeNbt(root);
 
@@ -170,7 +180,8 @@ public final class ServerBuildPacketHandler {
         }
 
         build.removeArea(oldName);
-        build.addArea(new BuildArea(newName, area.dimension(), area.subBoxes(), area.whitelist(), area.whitelistEnabled()));
+        build.addArea(new BuildArea(newName, area.dimension(), area.subBoxes(), area.whitelist(),
+            area.whitelistEnabled(), area.limitedMode()));
         sendResult(player, true, "Renamed '" + oldName + "' to '" + newName + "'.");
     }
 
@@ -281,7 +292,8 @@ public final class ServerBuildPacketHandler {
             return;
         }
         newWhitelist.add(playerName);
-        build.replaceArea(areaName, new BuildArea(area.name(), area.dimension(), area.subBoxes(), newWhitelist, area.whitelistEnabled()));
+        build.replaceArea(areaName, new BuildArea(area.name(), area.dimension(), area.subBoxes(),
+            newWhitelist, area.whitelistEnabled(), area.limitedMode()));
         sendResult(player, true, "Added '" + playerName + "' to whitelist of '" + areaName + "'.");
     }
 
@@ -295,7 +307,8 @@ public final class ServerBuildPacketHandler {
         }
         var newWhitelist = new ArrayList<>(area.whitelist());
         if (newWhitelist.remove(playerName)) {
-            build.replaceArea(areaName, new BuildArea(area.name(), area.dimension(), area.subBoxes(), newWhitelist, area.whitelistEnabled()));
+            build.replaceArea(areaName, new BuildArea(area.name(), area.dimension(), area.subBoxes(),
+                newWhitelist, area.whitelistEnabled(), area.limitedMode()));
             sendResult(player, true, "Removed '" + playerName + "' from whitelist of '" + areaName + "'.");
         } else {
             sendResult(player, false, "'" + playerName + "' is not in the whitelist.");
@@ -310,7 +323,8 @@ public final class ServerBuildPacketHandler {
             return;
         }
         boolean newState = !area.whitelistEnabled();
-        build.replaceArea(areaName, new BuildArea(area.name(), area.dimension(), area.subBoxes(), area.whitelist(), newState));
+        build.replaceArea(areaName, new BuildArea(area.name(), area.dimension(), area.subBoxes(),
+            area.whitelist(), newState, area.limitedMode()));
         sendResult(player, true, "Whitelist for '" + areaName + "' " + (newState ? "enabled" : "disabled") + ".");
     }
 
@@ -355,6 +369,42 @@ public final class ServerBuildPacketHandler {
             sendResult(player, true, "Removed '" + playerName + "' from the cracked whitelist.");
         } else {
             sendResult(player, false, "'" + playerName + "' is not in the cracked whitelist.");
+        }
+    }
+
+    private static void handleToggleLimitedMode(ServerPlayerEntity player, LeukocyteBuild build, NbtCompound data) {
+        String areaName = data.getString("name");
+        var area = build.getArea(areaName);
+        if (area == null) {
+            sendResult(player, false, "Build area '" + areaName + "' not found.");
+            return;
+        }
+        boolean newState = !area.limitedMode();
+        build.replaceArea(areaName, new BuildArea(area.name(), area.dimension(), area.subBoxes(),
+            area.whitelist(), area.whitelistEnabled(), newState));
+        sendResult(player, true,
+            "Limited build mode for '" + areaName + "' " + (newState ? "enabled" : "disabled") + ".");
+    }
+
+    private static void handleAddLimitedItem(ServerPlayerEntity player, LeukocyteBuild build, NbtCompound data) {
+        String itemId = data.getString("item").trim();
+        if (itemId.isEmpty()) {
+            sendResult(player, false, "Item ID cannot be empty.");
+            return;
+        }
+        if (build.addLimitedAllowedItem(itemId)) {
+            sendResult(player, true, "Added '" + itemId + "' to limited build allowed items.");
+        } else {
+            sendResult(player, false, "'" + itemId + "' is already allowed in limited build mode.");
+        }
+    }
+
+    private static void handleRemoveLimitedItem(ServerPlayerEntity player, LeukocyteBuild build, NbtCompound data) {
+        String itemId = data.getString("item");
+        if (build.removeLimitedAllowedItem(itemId)) {
+            sendResult(player, true, "Removed '" + itemId + "' from limited build allowed items.");
+        } else {
+            sendResult(player, false, "'" + itemId + "' is not in the limited build allowed items list.");
         }
     }
 

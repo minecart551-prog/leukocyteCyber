@@ -87,6 +87,7 @@ public final class BuildModeState extends PersistentState {
                 subBoxes.add(arr);
             }
             areaTag.put("sub_boxes", subBoxes);
+            areaTag.putBoolean("limited_mode", builder.buildArea().limitedMode());
             tag.put("area", areaTag);
 
             var posTag = new NbtCompound();
@@ -129,7 +130,8 @@ public final class BuildModeState extends PersistentState {
                 }
             }
             if (subBoxes.isEmpty()) continue;
-            var area = new BuildArea(name, dimension, subBoxes);
+            var area = new BuildArea(name, dimension, subBoxes, new ArrayList<>(),
+                false, areaTag.getBoolean("limited_mode"));
 
             var posTag = tag.getCompound("return_pos");
             var returnPos = new BlockPos(posTag.getInt("x"), posTag.getInt("y"), posTag.getInt("z"));
