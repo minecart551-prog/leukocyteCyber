@@ -23,7 +23,7 @@ public final class LeukocyteBuild extends PersistentState {
 
     // Bumped when the generated limited-mode defaults change. Older saved lists are migrated
     // once, then left alone so later manual edits stick.
-    private static final int LIMITED_DEFAULTS_VERSION = 2;
+    private static final int LIMITED_DEFAULTS_VERSION = 3;
 
     private final List<BuildArea> areas = new ArrayList<>();
     private final List<String> globalBlockedItems = new ArrayList<>();
@@ -334,9 +334,11 @@ public final class LeukocyteBuild extends PersistentState {
                 }
             }
 
-            // Version 1 allowed a handful of items that should not be buildable in limited
-            // mode. Drop them from saved lists once so existing worlds match the new defaults.
-            if (defaultsVersion < 2) {
+            // Older versions allowed items that should not be buildable in limited mode.
+            // Drop the full current disallowed set from saved lists once so existing worlds
+            // match the new defaults. The set is cumulative, so this is safe for every
+            // version below the current one.
+            if (defaultsVersion < LIMITED_DEFAULTS_VERSION) {
                 build.limitedAllowedItems.removeAll(LIMITED_DISALLOWED_DEFAULT_ITEMS);
             }
 
@@ -355,8 +357,8 @@ public final class LeukocyteBuild extends PersistentState {
     }
 
     // Vanilla storage blocks and ores that limited build mode keeps out of builders' hands.
-    // Decorative metal blocks (bars, doors, trapdoors, chains, rails, anvils, hoppers, cut
-    // copper and so on) stay allowed on purpose; only the valuable storage forms are blocked.
+    // Decorative metal blocks (bars, doors, trapdoors, chains, rails, cut copper and so on)
+    // stay allowed on purpose; only the valuable storage forms are blocked.
     private static final Set<String> LIMITED_BLOCKED_VANILLA_BLOCKS = Set.of(
         "iron_block", "gold_block", "netherite_block",
         "raw_iron_block", "raw_copper_block", "raw_gold_block",
@@ -392,7 +394,22 @@ public final class LeukocyteBuild extends PersistentState {
         "minecraft:brown_shulker_box",
         "minecraft:green_shulker_box",
         "minecraft:red_shulker_box",
-        "minecraft:black_shulker_box"
+        "minecraft:black_shulker_box",
+        "minecraft:budding_amethyst",
+        "minecraft:amethyst_cluster",
+        "minecraft:large_amethyst_bud",
+        "minecraft:medium_amethyst_bud",
+        "minecraft:small_amethyst_bud",
+        "minecraft:tnt",
+        "minecraft:ender_chest",
+        "minecraft:hopper",
+        "minecraft:dropper",
+        "minecraft:dispenser",
+        "minecraft:bedrock",
+        "minecraft:spawner",
+        "minecraft:dragon_egg",
+        "minecraft:chorus_flower",
+        "minecraft:redstone_block"
     );
 
     // The first "Yuushya Blocks" tab of the Yuushya Blocks shop script. Only the path is
