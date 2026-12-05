@@ -81,7 +81,7 @@ public final class LeukocyteInitializer implements ModInitializer {
             }
             if (!BuildModeManager.isInBuildMode(player.getUuid())
                 && !player.hasPermissionLevel(4)
-                && isInsideAnyBuildArea(world.getRegistryKey(), pos)) {
+                && isInsideNormalBuildArea(world.getRegistryKey(), pos)) {
                 if (isGraveBlock(world, pos)) return ActionResult.PASS;
                 player.sendMessage(Text.literal("§cYou must be in build mode to modify blocks here!"), true);
                 return ActionResult.FAIL;
@@ -114,7 +114,7 @@ public final class LeukocyteInitializer implements ModInitializer {
             }
             if (!BuildModeManager.isInBuildMode(player.getUuid())
                 && !player.hasPermissionLevel(4)
-                && isInsideAnyBuildArea(world.getRegistryKey(), pos)) {
+                && isInsideNormalBuildArea(world.getRegistryKey(), pos)) {
                 if (isGraveBlock(world, pos)) return true;
                 player.sendMessage(Text.literal("§cYou must be in build mode to modify blocks here!"), true);
                 return false;
@@ -139,15 +139,15 @@ public final class LeukocyteInitializer implements ModInitializer {
             }
             if (!BuildModeManager.isInBuildMode(player.getUuid())) {
                 if (!player.hasPermissionLevel(4) && hitResult.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK) {
-                    var clickedPos = hitResult.getBlockPos();
-                    if (isInsideAnyBuildArea(world.getRegistryKey(), clickedPos)) {
-                        var heldItem = player.getStackInHand(hand);
-                        if (heldItem.getItem() instanceof net.minecraft.item.BlockItem) {
-                            var placementPos = clickedPos.offset(hitResult.getSide());
-                            if (isInsideAnyBuildArea(world.getRegistryKey(), placementPos)) {
-                                player.sendMessage(Text.literal("§cYou must be in build mode to modify blocks here!"), true);
-                                return ActionResult.FAIL;
-                            }
+                    var heldItem = player.getStackInHand(hand);
+                    if (heldItem.getItem() instanceof net.minecraft.item.BlockItem) {
+                        // Limited areas are open to survival players; normal areas still require
+                        // build mode. Check the destination so placing into a normal area from
+                        // anywhere is caught, and normal areas win when shapes overlap.
+                        var placementPos = hitResult.getBlockPos().offset(hitResult.getSide());
+                        if (isInsideNormalBuildArea(world.getRegistryKey(), placementPos)) {
+                            player.sendMessage(Text.literal("§cYou must be in build mode to modify blocks here!"), true);
+                            return ActionResult.FAIL;
                         }
                     }
                 }
@@ -249,11 +249,15 @@ public final class LeukocyteInitializer implements ModInitializer {
         return false;
     }
 
-    private static boolean isInsideAnyBuildArea(net.minecraft.registry.RegistryKey<net.minecraft.world.World> dimension, net.minecraft.util.math.BlockPos pos) {
+    // Normal (non-limited) build areas still require build mode, so survival players are kept
+    // out of them. Limited areas are deliberately ignored: survival players may build there.
+    // A position covered by both a normal and a limited area counts as normal, so the stricter
+    // area wins.
+    private static boolean isInsideNormalBuildArea(net.minecraft.registry.RegistryKey<net.minecraft.world.World> dimension, net.minecraft.util.math.BlockPos pos) {
         if (server == null) return false;
         var build = LeukocyteBuild.get(server.getOverworld());
         for (var area : build.getAreas()) {
-            if (area.dimension().equals(dimension) && area.contains(pos)) {
+            if (!area.limitedMode() && area.dimension().equals(dimension) && area.contains(pos)) {
                 return true;
             }
         }
