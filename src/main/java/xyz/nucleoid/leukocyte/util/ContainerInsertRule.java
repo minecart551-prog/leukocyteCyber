@@ -27,6 +27,7 @@ import java.util.Set;
  *   <li>Immersive Aircraft vehicles — ender chests and shulker boxes</li>
  *   <li>shulker boxes — ender chests only; vanilla already refuses to nest one
  *       shulker box inside another via {@code ShulkerBoxSlot.canInsert()}</li>
+ *   <li>casino cards — ender chests only</li>
  * </ul>
  */
 public final class ContainerInsertRule {
@@ -42,6 +43,12 @@ public final class ContainerInsertRule {
         "immersive_aircraft:gyrodyne",
         "immersive_aircraft:quadrocopter",
         "immersive_aircraft:warship"
+    );
+
+    // Casino cards are not allowed to be stashed in ender chests.
+    private static final Set<String> ENDER_CHEST_BLOCKED_ITEMS = Set.of(
+        "burmaldaholic:casino_card",
+        "burmaldaholic:vip_diamond_casino_card"
     );
 
     private enum ContainerKind {
@@ -124,6 +131,9 @@ public final class ContainerInsertRule {
         if (isAircraft(stack)) {
             return "§cYou cannot put aircraft into ender chests or shulker boxes!";
         }
+        if (kind == ContainerKind.ENDER_CHEST && isEnderChestBlockedItem(stack)) {
+            return "§cYou cannot put casino cards into ender chests!";
+        }
         // Only ender chests: vanilla already blocks shulker-in-shulker, so a shulker
         // box here is only ever trying to reach an ender chest.
         if (kind == ContainerKind.ENDER_CHEST && isShulkerBox(stack)) {
@@ -164,6 +174,10 @@ public final class ContainerInsertRule {
 
     private static boolean isAircraft(ItemStack stack) {
         return AIRCRAFT_ITEMS.contains(Registries.ITEM.getId(stack.getItem()).toString());
+    }
+
+    private static boolean isEnderChestBlockedItem(ItemStack stack) {
+        return ENDER_CHEST_BLOCKED_ITEMS.contains(Registries.ITEM.getId(stack.getItem()).toString());
     }
 
     // All 17 vanilla shulker boxes share this block class; there are no modded ones.
